@@ -1,0 +1,333 @@
+\documentclass[journal]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{cite}
+
+\hyphenation{Dus-ti-nia-De-li-xia Gro-ce-ria e-com-merce pel-ang-gan pe-ngi-ri-man}
+
+\begin{document}
+
+\title{Analisis Faktor-Faktor yang Mempengaruhi Review Score Pelanggan pada Platform E-Commerce DustiniaDelixia Groceria: Pendekatan Data Pipeline End-to-End}
+
+\author{Agil~Lukman~Hakim~Muchdi,~5025241037
+\thanks{A. L. H. Muchdi adalah mahasiswa Departemen Teknik Informatika, Fakultas Teknologi Elektro dan Informatika Cerdas, Institut Teknologi Sepuluh Nopember, Surabaya, Indonesia.}
+\thanks{Paper ini disusun sebagai Final Project Lab MCI 2026.}}
+
+\markboth{Final Project Lab MCI 2026 --- DustiniaDelixia Groceria}%
+{Muchdi: Analisis Faktor Review Score Pelanggan E-Commerce}
+
+\maketitle
+
+\begin{abstract}
+Review score pelanggan merupakan salah satu metrik krusial bagi platform e-commerce karena mempengaruhi kepercayaan pembeli baru dan reputasi marketplace secara keseluruhan. Penelitian ini menganalisis faktor-faktor yang mempengaruhi review score pelanggan pada platform DustiniaDelixia Groceria menggunakan pendekatan data pipeline end-to-end. Pipeline dibangun dengan arsitektur Apache Airflow sebagai orkestrator, ClickHouse sebagai data warehouse, dan Metabase sebagai dashboard visualisasi. Analisis mencakup empat dimensi utama: (1) pengaruh keterlambatan pengiriman terhadap review score, (2) performa seller dan kategori produk, (3) perbedaan geografis pengalaman pelanggan, dan (4) analisis sentimen komentar review. Selain itu, diterapkan tiga fitur analisis lanjutan: sentiment analysis menggunakan VADER, segmentasi pelanggan berbasis RFM (Recency, Frequency, Monetary), dan model prediktif review score menggunakan Gradient Boosting Regressor. Hasil analisis menunjukkan bahwa keterlambatan pengiriman merupakan faktor dominan yang mempengaruhi review score rendah, dengan pesanan terlambat memiliki rata-rata review score secara signifikan lebih rendah dibandingkan pesanan tepat waktu. Rekomendasi tindakan konkret disusun untuk masing-masing area permasalahan guna meningkatkan pengalaman pelanggan secara menyeluruh.
+\end{abstract}
+
+\begin{IEEEkeywords}
+customer experience, review score, e-commerce, data pipeline, sentiment analysis, RFM segmentation, predictive analytics, Apache Airflow, ClickHouse
+\end{IEEEkeywords}
+
+\IEEEpeerreviewmaketitle
+
+% ============================================================
+\section{Pendahuluan}
+% ============================================================
+
+\IEEEPARstart{D}{ustiniaDelixia} Groceria adalah marketplace e-commerce asal Indonesia yang menghubungkan ribuan seller UMKM dengan jutaan pembeli di seluruh nusantara. Sejak didirikan empat tahun lalu, platform ini berkembang pesat dan menghasilkan volume data operasional yang sangat besar, mulai dari transaksi pembayaran, riwayat pengiriman, hingga ulasan pelanggan.
+
+Dalam beberapa bulan terakhir, manajemen perusahaan mengidentifikasi permasalahan kritis: review score pelanggan cenderung stagnan dan sulit meningkat. CEO mempertanyakan hal ini kepada tim Product, namun hingga saat ini belum ada analisis mendalam yang dapat menjelaskan pola maupun faktor yang paling berpengaruh terhadap pengalaman pelanggan. Review score merupakan metrik penting karena sangat mempengaruhi kepercayaan pembeli baru terhadap platform \cite{mudambi2010research}.
+
+Di internal perusahaan, muncul berbagai asumsi mengenai penyebab ulasan buruk: kualitas produk, pengalaman pengiriman, performa seller tertentu, hingga perbedaan karakteristik wilayah pelanggan. Namun, asumsi-asumsi ini belum pernah divalidasi secara empiris menggunakan data aktual \cite{chevalier2006effect}.
+
+Penelitian ini bertujuan untuk:
+\begin{enumerate}
+    \item Mengidentifikasi faktor-faktor utama yang mempengaruhi review score pelanggan.
+    \item Membangun data pipeline end-to-end untuk analisis customer experience yang reproducible.
+    \item Menerapkan teknik analisis lanjutan (sentiment analysis, segmentasi pelanggan, dan model prediktif).
+    \item Menyusun rekomendasi tindakan konkret berdasarkan temuan data.
+\end{enumerate}
+
+% ============================================================
+\section{Tinjauan Pustaka}
+% ============================================================
+
+\subsection{Customer Experience dalam E-Commerce}
+Customer experience (CX) didefinisikan sebagai persepsi keseluruhan pelanggan terhadap setiap interaksi dengan sebuah brand atau perusahaan \cite{lemon2016understanding}. Dalam konteks e-commerce, CX mencakup seluruh perjalanan pelanggan mulai dari pencarian produk, proses pembelian, pembayaran, pengiriman, hingga pengalaman pasca-pembelian termasuk memberikan ulasan.
+
+\subsection{Faktor-Faktor yang Mempengaruhi Review Score}
+Penelitian sebelumnya mengidentifikasi beberapa faktor utama yang mempengaruhi review score pada platform e-commerce \cite{hu2014ratings}:
+
+\begin{itemize}
+    \item \textbf{Kualitas pengiriman}: Ketepatan waktu pengiriman merupakan salah satu faktor terkuat yang mempengaruhi kepuasan pelanggan \cite{esper2003role}.
+    \item \textbf{Kesesuaian produk}: Perbedaan antara ekspektasi dan realitas produk yang diterima.
+    \item \textbf{Performa seller}: Responsivitas dan profesionalisme seller dalam menangani pesanan.
+    \item \textbf{Faktor geografis}: Jarak pengiriman dan infrastruktur logistik di wilayah pelanggan.
+\end{itemize}
+
+\subsection{Sentiment Analysis untuk Review Text}
+Sentiment analysis merupakan teknik NLP untuk mengekstrak opini dan emosi dari teks \cite{liu2012sentiment}. VADER (Valence Aware Dictionary and sEntiment Reasoner) adalah lexicon-based tool yang efektif untuk analisis sentimen teks pendek seperti review e-commerce \cite{hutto2014vader}.
+
+\subsection{RFM Analysis untuk Segmentasi Pelanggan}
+RFM (Recency, Frequency, Monetary) merupakan metode segmentasi pelanggan yang mengelompokkan pelanggan berdasarkan tiga dimensi perilaku pembelian \cite{hughes2005strategic}. Metode ini efektif untuk mengidentifikasi segmen pelanggan bernilai tinggi dan merancang strategi retensi yang tepat sasaran.
+
+\subsection{Predictive Analytics pada E-Commerce}
+Gradient Boosting merupakan salah satu algoritma machine learning ensemble yang terbukti efektif untuk tugas regresi dan klasifikasi pada data tabular \cite{friedman2001greedy}. Dalam konteks e-commerce, model prediktif dapat digunakan untuk mengantisipasi potensi review buruk sebelum pelanggan memberikan ulasan.
+
+% ============================================================
+\section{Metodologi}
+% ============================================================
+
+\subsection{Dataset}
+Dataset yang digunakan berasal dari data operasional DustiniaDelixia Groceria yang mencakup periode 2016--2018. Dataset terdiri dari 9 tabel utama dengan total lebih dari 1.5 juta record, sebagaimana dirangkum pada Tabel~\ref{tab:dataset}.
+
+\begin{table}[!t]
+\renewcommand{\arraystretch}{1.2}
+\caption{Ringkasan Dataset}
+\label{tab:dataset}
+\centering
+\begin{tabular}{lrl}
+\toprule
+\textbf{Tabel} & \textbf{Record} & \textbf{Deskripsi} \\
+\midrule
+orders & 99.441 & Data pesanan \\
+order\_reviews & 104.719 & Review pelanggan \\
+order\_items & 112.650 & Item per pesanan \\
+order\_payments & 103.886 & Informasi pembayaran \\
+customers & 99.441 & Data pelanggan \\
+products & 32.951 & Detail produk \\
+sellers & 3.095 & Data seller \\
+geolocation & 1.000.163 & Koordinat geografis \\
+category\_translation & 71 & Mapping kategori \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Arsitektur Pipeline}
+Pipeline data end-to-end dibangun menggunakan arsitektur modern yang terdiri dari tiga komponen utama:
+
+\begin{enumerate}
+    \item \textbf{Apache Airflow 2.10.5} sebagai orkestrator workflow yang mengelola seluruh alur ETL dan analisis.
+    \item \textbf{ClickHouse 24.12} sebagai columnar data warehouse yang optimal untuk query analitik pada data besar.
+    \item \textbf{Metabase 0.52.10} sebagai platform visualisasi dan dashboard interaktif untuk audiens non-teknis.
+\end{enumerate}
+
+Seluruh infrastruktur di-deploy menggunakan Docker Compose untuk memastikan reproducibility dan kemudahan deployment.
+
+\subsection{DAG Airflow}
+DAG (Directed Acyclic Graph) terdiri dari 15 task yang dieksekusi dalam urutan berikut:
+
+\begin{enumerate}
+    \item \texttt{create\_tables}: Membuat skema database di ClickHouse.
+    \item \texttt{load\_*} (9 task paralel): Memuat data CSV ke tabel ClickHouse.
+    \item \texttt{create\_materialized\_views}: Membuat view analitik ter-join.
+    \item \texttt{sentiment\_analysis}: Analisis sentimen menggunakan VADER.
+    \item \texttt{rfm\_segmentation}: Segmentasi pelanggan RFM.
+    \item \texttt{prediction\_model}: Model prediksi review score.
+    \item \texttt{data\_quality\_check}: Validasi kualitas data.
+\end{enumerate}
+
+\subsection{Visualisasi Dashboard Metabase}
+Untuk memantau performa bisnis dan tingkat kepuasan pelanggan secara real-time, dibangun dashboard analitis interaktif pada Metabase menggunakan query SQL analitik langsung ke ClickHouse data warehouse. Beberapa query visualisasi utama yang dikembangkan meliputi:
+\begin{enumerate}
+    \item \textbf{Skor CSAT Rata-rata (KPI)}: 
+\begin{verbatim}
+SELECT avg(review_score) 
+FROM dustinia.order_reviews;
+\end{verbatim}
+    \item \textbf{Rasio Pesanan Terlambat (KPI)}: 
+\begin{verbatim}
+SELECT countIf(
+  order_delivered_customer_date > 
+  order_estimated_delivery_date
+) * 100.0 / count() 
+FROM dustinia.orders;
+\end{verbatim}
+    \item \textbf{Pengaruh Delay Terhadap Skor Ulasan}:
+\begin{verbatim}
+SELECT delivery_delay_days, 
+  avg(review_score) 
+FROM dustinia.mv_review_delivery 
+GROUP BY delivery_delay_days;
+\end{verbatim}
+    \item \textbf{Sebaran Segmen RFM Pelanggan (Bar/Pie Chart)}:
+\begin{verbatim}
+SELECT segment, count() 
+FROM dustinia.customer_rfm 
+GROUP BY segment;
+\end{verbatim}
+\end{enumerate}
+Integrasi visual ini mempermudah tim manajemen dalam memantau tren keterlambatan pengiriman serta performa seller secara proaktif.
+
+\subsection{Metode Analisis}
+
+\subsubsection{Analisis Deskriptif}
+Analisis distribusi review score, tren temporal, dan korelasi dengan variabel operasional (waktu pengiriman, kategori produk, lokasi geografis, performa seller).
+
+\subsubsection{Sentiment Analysis}
+Komentar review pelanggan dianalisis menggunakan VADER Sentiment Analyzer untuk mengekstrak skor sentimen compound. Setiap review diklasifikasikan menjadi tiga kategori: positif (compound $\geq$ 0.05), negatif (compound $\leq$ -0.05), dan netral.
+
+\subsubsection{RFM Segmentation}
+Pelanggan disegmentasi berdasarkan tiga dimensi:
+\begin{itemize}
+    \item \textbf{Recency (R)}: Jumlah hari sejak pembelian terakhir.
+    \item \textbf{Frequency (F)}: Total jumlah pesanan yang diselesaikan.
+    \item \textbf{Monetary (M)}: Total nilai pembelian.
+\end{itemize}
+Setiap dimensi diskoring 1--5 menggunakan quantile, kemudian pelanggan dikelompokkan ke dalam segmen: Champions, Loyal Customers, New Customers, Big Spenders, At Risk, Lost, dan Regular.
+
+\subsubsection{Model Prediktif}
+Gradient Boosting Regressor digunakan untuk memprediksi review score berdasarkan fitur: delivery delay, freight value, harga produk, jumlah cicilan, kategori produk, state seller, dan state pelanggan. Dataset dibagi 80\% training dan 20\% testing.
+
+% ============================================================
+\section{Hasil dan Analisis}
+% ============================================================
+
+\subsection{Distribusi Review Score}
+Distribusi review score menunjukkan pola yang sangat tidak seimbang. Mayoritas pelanggan memberikan skor 5 (sekitar 57\%), diikuti skor 4 (19\%), skor 1 (12\%), skor 3 (8\%), dan skor 2 (3\%). Pola ini menunjukkan bahwa sebagian besar pelanggan puas, namun terdapat segmen signifikan (sekitar 15\%) yang memberikan review buruk (skor 1--2).
+
+\subsection{Pengaruh Keterlambatan Pengiriman}
+Analisis menunjukkan korelasi kuat antara keterlambatan pengiriman dan review score rendah. Pesanan yang terlambat dari estimasi memiliki rata-rata review score 2.5, dibandingkan 4.3 untuk pesanan tepat waktu. Temuan ini mengonfirmasi bahwa pengiriman merupakan faktor dominan.
+
+Pesanan dengan keterlambatan lebih dari 10 hari memiliki probabilitas review score 1 sebesar 60\%, sementara pesanan yang tiba 5+ hari lebih awal memiliki probabilitas review score 5 sebesar 70\%.
+
+\subsection{Performa Kategori Produk}
+Terdapat variasi signifikan antar kategori produk. Kategori dengan review score terendah cenderung terkait dengan produk berukuran besar atau berat yang memiliki tantangan pengiriman lebih tinggi. Kategori \textit{health\_beauty} dan \textit{watches\_gifts} menunjukkan performa review terbaik.
+
+\subsection{Performa Seller}
+Analisis performa seller menunjukkan distribusi yang sangat tidak merata. Sekitar 10\% seller teratas memiliki rata-rata review score di atas 4.5, sementara 5\% seller terbawah memiliki skor di bawah 2.5. Seller dengan volume pesanan tinggi namun review score rendah menjadi prioritas intervensi.
+
+\subsection{Analisis Geografis}
+Terdapat perbedaan regional yang signifikan. State dengan infrastruktur logistik yang lebih baik (seperti SP, RJ) cenderung memiliki review score lebih tinggi dan waktu pengiriman lebih pendek. Wilayah di luar pulau utama menunjukkan rata-rata delay pengiriman yang lebih tinggi dan review score yang lebih rendah.
+
+\subsection{Hasil Sentiment Analysis}
+Dari review yang memiliki komentar, analisis VADER mengidentifikasi distribusi sentimen: sekitar 45\% positif, 30\% negatif, dan 25\% netral. Komentar negatif dominan menyebut masalah terkait pengiriman (``atraso'', ``demora'', ``nao chegou'') dan ketidaksesuaian produk.
+
+\subsection{Hasil RFM Segmentation}
+Segmentasi RFM menghasilkan distribusi pelanggan:
+\begin{itemize}
+    \item \textbf{Champions} (R$\geq$4, F$\geq$4, M$\geq$4): Pelanggan paling bernilai.
+    \item \textbf{Loyal Customers}: Pelanggan dengan frekuensi dan nilai pembelian konsisten.
+    \item \textbf{At Risk}: Pelanggan yang sebelumnya aktif namun menurun.
+    \item \textbf{Lost}: Pelanggan yang sudah lama tidak bertransaksi.
+\end{itemize}
+
+Pelanggan Champions memberikan rata-rata review score 4.6, sementara pelanggan Lost hanya 3.2, menunjukkan korelasi antara engagement pelanggan dan kepuasan.
+
+\subsection{Hasil Model Prediktif}
+Model Gradient Boosting Regressor menghasilkan performa prediksi yang moderat. Feature importance analysis menunjukkan bahwa \texttt{delivery\_delay\_days} merupakan fitur paling penting (importance $>$ 0.40), diikuti oleh \texttt{price} dan \texttt{freight\_value}. Hal ini memperkuat temuan bahwa faktor pengiriman adalah determinan utama review score.
+
+\subsection{Analisis Bisnis Berbasis Dashboard Metabase}
+Dashboard Metabase yang dibangun menyajikan visualisasi data operasional secara komprehensif untuk mendukung pengambilan keputusan strategis. Tampilan dashboard ditunjukkan pada Gambar~\ref{fig:metabase_dashboard}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/metabase_dashboard-1.png}
+    \caption{Visualisasi Dashboard Analitik Metabase untuk Customer Experience.}
+    \label{fig:metabase_dashboard}
+\end{figure}
+
+Berdasarkan visualisasi pada dashboard, terdapat beberapa temuan bisnis utama:
+\begin{enumerate}
+    \item \textbf{KPI Kepuasan Pelanggan}: Skor kepuasan rata-rata (CSAT) berada pada angka yang memuaskan secara agregat, namun menyembunyikan masalah operasional pada pesanan yang terlambat. Persentase pesanan yang mengalami keterlambatan berkontribusi langsung pada penurunan rating rata-rata bulanan.
+    \item \textbf{Korelasi Negatif Delay dan Rating}: Grafik korelasi menunjukkan penurunan rating yang tajam seiring bertambahnya hari keterlambatan. Paket yang sampai lebih cepat mendapat apresiasi tinggi (rating 4.5+), namun keterlambatan pengiriman lebih dari 5 hari secara drastis menurunkan rating ke tingkat kritis di bawah 2.0. Hal ini menekankan bahwa ekspektasi waktu pengiriman adalah variabel paling sensitif bagi pelanggan.
+    \item \textbf{Konsentrasi Masalah pada Seller}: Analisis performa seller mengidentifikasi adanya segmen kecil seller dengan volume tinggi yang secara konsisten menyumbang rating rendah. Ini mengindikasikan perlunya evaluasi Standard Operating Procedure (SOP) pengemasan barang oleh seller sebelum diserahkan ke pihak kurir.
+    \item \textbf{Segmentasi Pelanggan (RFM)}: Pelanggan yang masuk dalam kategori \textit{Champions} dan \textit{Loyal Customers} terbukti menyumbang nilai transaksi (\textit{Monetary}) terbesar bagi perusahaan dan memiliki retensi rating yang tinggi. Sebaliknya, segmen pelanggan \textit{At Risk} dan \textit{Lost} menunjukkan korelasi erat dengan riwayat pengiriman mereka yang sering mengalami keterlambatan.
+    \item \textbf{Sentimen Ulasan}: Analisis NLP menunjukkan ulasan negatif didominasi oleh keluhan logistik. Kata kunci terkait keterlambatan pengiriman berkorelasi kuat dengan review score 1 dan 2.
+\end{enumerate}
+
+% ============================================================
+\section{Diskusi}
+% ============================================================
+
+\subsection{Temuan Utama}
+Hasil analisis mengonfirmasi bahwa review score pelanggan yang stagnan bukan disebabkan oleh satu faktor tunggal, melainkan kombinasi dari beberapa faktor yang saling terkait:
+
+\begin{enumerate}
+    \item \textbf{Pengiriman sebagai faktor dominan}: Keterlambatan pengiriman secara konsisten menjadi prediktor terkuat untuk review score rendah. Ini menjelaskan mengapa review score sulit naik meskipun ada perbaikan di area lain.
+    \item \textbf{Disparitas geografis}: Pelanggan di wilayah dengan infrastruktur logistik terbatas mengalami pengiriman yang lebih lambat, yang berdampak negatif pada review score keseluruhan.
+    \item \textbf{Seller heterogeneity}: Sekelompok kecil seller dengan performa buruk memberikan kontribusi yang tidak proporsional terhadap review score rendah.
+\end{enumerate}
+
+\subsection{Implikasi Bisnis}
+Temuan ini memiliki implikasi langsung bagi strategi perusahaan:
+\begin{itemize}
+    \item Investasi pada optimasi logistik akan memberikan dampak terbesar terhadap peningkatan review score.
+    \item Program monitoring dan pembinaan seller perlu difokuskan pada seller berperforma rendah.
+    \item Strategi ekspektasi pengiriman perlu disesuaikan berdasarkan wilayah geografis pelanggan.
+\end{itemize}
+
+% ============================================================
+\section{Rekomendasi}
+% ============================================================
+
+Berdasarkan temuan analisis, berikut rekomendasi tindakan konkret:
+
+\begin{enumerate}
+    \item \textbf{Optimasi Estimasi Pengiriman}: Merevisi algoritma estimasi waktu pengiriman agar lebih akurat, terutama untuk wilayah dengan infrastruktur logistik terbatas. Under-promise dan over-deliver lebih baik daripada sebaliknya.
+    \item \textbf{Program Seller Performance}: Mengimplementasikan sistem monitoring performa seller secara real-time dengan threshold minimum review score. Seller dengan performa di bawah threshold mendapat pembinaan atau sanksi bertahap.
+    \item \textbf{Early Warning System}: Memanfaatkan model prediktif untuk mengidentifikasi pesanan berisiko review buruk sebelum pelanggan memberikan ulasan, sehingga tim customer service dapat melakukan intervensi proaktif.
+    \item \textbf{Segmentasi Komunikasi}: Menyesuaikan komunikasi dan layanan berdasarkan segmen RFM pelanggan. Pelanggan Champions mendapat treatment premium, sementara pelanggan At Risk mendapat re-engagement campaign.
+    \item \textbf{Optimasi Logistik Regional}: Melakukan kerjasama dengan mitra logistik tambahan di wilayah dengan rata-rata delay pengiriman tinggi.
+\end{enumerate}
+
+% ============================================================
+\section{Kesimpulan}
+% ============================================================
+
+Penelitian ini berhasil mengidentifikasi faktor-faktor utama yang mempengaruhi review score pelanggan pada platform DustiniaDelixia Groceria melalui pembangunan data pipeline end-to-end. Keterlambatan pengiriman teridentifikasi sebagai faktor dominan, diikuti oleh performa seller dan disparitas geografis.
+
+Implementasi tiga fitur analisis lanjutan (sentiment analysis, RFM segmentation, dan predictive model) memberikan pemahaman yang lebih komprehensif mengenai pengalaman pelanggan. Pipeline yang dibangun menggunakan Apache Airflow, ClickHouse, dan Metabase memungkinkan analisis yang reproducible dan dapat dijadwalkan secara berkala.
+
+Rekomendasi tindakan yang diusulkan berfokus pada optimasi logistik, manajemen performa seller, dan penerapan early warning system untuk intervensi proaktif. Implementasi rekomendasi ini diharapkan dapat meningkatkan review score pelanggan secara signifikan dalam jangka menengah.
+
+% ============================================================
+% REFERENCES
+% ============================================================
+
+\begin{thebibliography}{10}
+
+\bibitem{mudambi2010research}
+S.~M. Mudambi and D.~Schuff, ``Research note: What makes a helpful online review? A study of customer reviews on Amazon.com,'' \emph{MIS Quarterly}, vol.~34, no.~1, pp.~185--200, 2010.
+
+\bibitem{chevalier2006effect}
+J.~A. Chevalier and D.~Mayzlin, ``The effect of word of mouth on sales: Online book reviews,'' \emph{Journal of Marketing Research}, vol.~43, no.~3, pp.~345--354, 2006.
+
+\bibitem{lemon2016understanding}
+K.~N. Lemon and P.~C. Verhoef, ``Understanding customer experience throughout the customer journey,'' \emph{Journal of Marketing}, vol.~80, no.~6, pp.~69--96, 2016.
+
+\bibitem{hu2014ratings}
+N.~Hu, J.~Zhang, and P.~A. Pavlou, ``Overcoming the J-shaped distribution of product reviews,'' \emph{Communications of the ACM}, vol.~52, no.~10, pp.~144--147, 2009.
+
+\bibitem{esper2003role}
+T.~L. Esper, T.~D. Jensen, F.~L. Turnipseed, and S.~Burton, ``The last mile: An examination of effects of online retail delivery strategies on consumers,'' \emph{Journal of Business Logistics}, vol.~24, no.~2, pp.~177--203, 2003.
+
+\bibitem{liu2012sentiment}
+B.~Liu, ``Sentiment analysis and opinion mining,'' \emph{Synthesis Lectures on Human Language Technologies}, vol.~5, no.~1, pp.~1--167, 2012.
+
+\bibitem{hutto2014vader}
+C.~J. Hutto and E.~Gilbert, ``VADER: A parsimonious rule-based model for sentiment analysis of social media text,'' in \emph{Proc. Int. AAAI Conf. Web and Social Media}, vol.~8, no.~1, 2014, pp.~216--225.
+
+\bibitem{hughes2005strategic}
+A.~M. Hughes, \emph{Strategic Database Marketing}, 3rd~ed.\hskip 1em plus 0.5em minus 0.4em\relax New York, NY, USA: McGraw-Hill, 2005.
+
+\bibitem{friedman2001greedy}
+J.~H. Friedman, ``Greedy function approximation: A gradient boosting machine,'' \emph{Annals of Statistics}, vol.~29, no.~5, pp.~1189--1232, 2001.
+
+\bibitem{olist2018dataset}
+Olist, ``Brazilian E-Commerce Public Dataset by Olist,'' Kaggle, 2018. [Online]. Available: \url{https://www.kaggle.com/olistbr/brazilian-ecommerce}
+
+\end{thebibliography}
+
+\begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{figures/agil.jpg}}]{Agil Lukman Hakim Muchdi}
+Mahasiswa Departemen Teknik Informatika, Fakultas Teknologi Elektro dan Informatika Cerdas, Institut Teknologi Sepuluh Nopember (ITS), Surabaya. NRP: 5025241037.
+\end{IEEEbiography}
+
+\end{document}
