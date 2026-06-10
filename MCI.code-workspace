@@ -1,0 +1,11 @@
+{
+	"folders": [
+		{
+			"path": ".."
+		},
+		{
+			"path": "../../Admin/MCI/wikipedia-realtime-pipeline"
+		}
+	],
+	"settings": {}
+}

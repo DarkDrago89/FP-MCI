@@ -1,0 +1,27 @@
+# Python Cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Environments & Secrets
+.env
+.venv
+env/
+venv/
+ENV/
+
+# LaTeX Intermediate Files
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.synctex.gz
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.xdv
+
+# Airflow local files
+airflow/logs/
+logs/
