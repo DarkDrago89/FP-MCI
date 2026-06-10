@@ -25,3 +25,7 @@ paper/*.xdv
 # Airflow local files
 airflow/logs/
 logs/
+
+# Ignore paper folder completely
+paper/
+
